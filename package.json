@@ -41,7 +41,8 @@
   "pi": {
     "extensions": [
       "./index.ts"
-    ]
+    ],
+    "messages": "read-only"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",

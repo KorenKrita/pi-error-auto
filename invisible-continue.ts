@@ -10,11 +10,18 @@ export function isAutoContinueMarker(message: unknown): boolean {
 
 export function registerInvisibleContinuation(pi: ExtensionAPI): void {
   pi.on("context", (event) => {
-    // Keep the same objects at the same indices. Removing a marker makes Pi fold
-    // mid-conversation system messages into its leading system prompt.
-    for (const message of event.messages) {
-      if (isAutoContinueMarker(message) && message.role === "custom") message.content = [];
+    // Keep every marker at its original index and never mutate message objects in place
+    // (Pi-Bolt 1.4.9 read-only messages contract). Already-empty markers return undefined so
+    // Pi keeps exact message identities and skips restoreSystemMessages().
+    let next: typeof event.messages | undefined;
+    for (let i = 0; i < event.messages.length; i++) {
+      const message = event.messages[i];
+      if (!isAutoContinueMarker(message) || message.role !== "custom") continue;
+      if (Array.isArray(message.content) && message.content.length === 0) continue;
+      next ??= event.messages.slice();
+      next[i] = { ...message, content: [] };
     }
+    return next ? { messages: next } : undefined;
   });
 }
 

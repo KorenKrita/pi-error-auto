@@ -102,21 +102,34 @@ test("normalizes Jev model, base URL, and API key settings", () => {
   assert.equal(config.jevApiKey, "$TYPESAFE_API_KEY");
 });
 
-test("neutralizes continuation markers without changing context membership or identities", () => {
+test("neutralizes non-empty continuation markers without mutating message objects in place", () => {
   const { handlers } = setupExtension();
-  const user = { role: "user", content: [{ type: "text", text: "work" }] };
-  const marker = {
+  const user = Object.freeze({ role: "user", content: Object.freeze([{ type: "text", text: "work" }]) });
+  const staleMarker = Object.freeze({
     role: "custom",
     customType: AUTO_CONTINUE_CUSTOM_TYPE,
-    content: [{ type: "text", text: "stale marker text" }],
-  };
-  const messages = [marker, user, marker];
-  const original = [...messages];
-  assert.equal(handlers.context[0]({ messages }, {}), undefined);
-  assert.equal(messages.length, original.length);
-  messages.forEach((message, i) => assert.equal(message, original[i]));
-  assert.deepEqual(marker.content, []);
-  assert.deepEqual(user.content, [{ type: "text", text: "work" }]);
+    content: Object.freeze([{ type: "text", text: "stale marker text" }]),
+  });
+  const emptyMarker = Object.freeze({
+    role: "custom",
+    customType: AUTO_CONTINUE_CUSTOM_TYPE,
+    content: Object.freeze([]),
+  });
+
+  // Already-empty markers return undefined and keep exact object references untouched.
+  const cleanMessages = [emptyMarker, user];
+  assert.equal(handlers.context[0]({ messages: cleanMessages }, {}), undefined);
+
+  // Legacy non-empty markers are replaced at the same indices via cloned copies, never mutated.
+  const messages = [staleMarker, user, staleMarker];
+  const result = handlers.context[0]({ messages }, {});
+  assert.ok(result && Array.isArray(result.messages));
+  assert.equal(result.messages.length, 3);
+  assert.equal(result.messages[1], user);
+  assert.deepEqual(result.messages[0].content, []);
+  assert.deepEqual(result.messages[2].content, []);
+  assert.notEqual(result.messages[0], staleMarker);
+  assert.deepEqual(staleMarker.content, [{ type: "text", text: "stale marker text" }]);
 });
 
 test("uses Hodor-style triggers with an invisible follow-up transport", async () => {
